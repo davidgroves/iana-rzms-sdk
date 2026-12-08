@@ -1,0 +1,30 @@
+# Python
+__pycache__/
+*.py[oc]
+*.egg-info/
+build/
+dist/
+wheels/
+.coverage
+.coverage.*
+htmlcov/
+.pytest_cache/
+.ruff_cache/
+.mypy_cache/
+.ty_cache/
+
+# Virtual environments
+.venv/
+venv/
+
+# Tooling / local
+.pre-commit-config.yaml.bak
+*.log
+.DS_Store
+
+# Secrets / local config
+.env
+.env.*
+!.env.example
+config.json
+*.token

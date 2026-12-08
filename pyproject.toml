@@ -1,0 +1,172 @@
+[project]
+name = "iana-rzms-sdk"
+version = "0.1.0"
+description = "Typed Python SDK and CLI for the IANA Root Zone Management System (RZMS) API"
+readme = "README.md"
+license = "BSD-3-Clause"
+license-files = ["LICENSE"]
+authors = [
+    { name = "David Groves", email = "git@fibrecat.org" },
+]
+requires-python = ">=3.11"
+dependencies = [
+    "httpx>=0.28",
+    "pydantic>=2.10",
+]
+keywords = [
+    "iana",
+    "rzms",
+    "root-zone",
+    "dns",
+    "dnssec",
+    "tld",
+]
+classifiers = [
+    "Development Status :: 3 - Alpha",
+    "Intended Audience :: Developers",
+    "Intended Audience :: System Administrators",
+    "License :: OSI Approved :: BSD License",
+    "Operating System :: OS Independent",
+    "Programming Language :: Python :: 3",
+    "Programming Language :: Python :: 3.11",
+    "Programming Language :: Python :: 3.12",
+    "Programming Language :: Python :: 3.13",
+    "Programming Language :: Python :: 3.14",
+    "Programming Language :: Python :: 3.15",
+    "Typing :: Typed",
+    "Topic :: Internet :: Name Service (DNS)",
+    "Topic :: Software Development :: Libraries :: Python Modules",
+]
+
+[project.urls]
+Homepage = "https://github.com/davidgroves/iana-rzms-sdk"
+Documentation = "https://github.com/davidgroves/iana-rzms-sdk#readme"
+Repository = "https://github.com/davidgroves/iana-rzms-sdk"
+Issues = "https://github.com/davidgroves/iana-rzms-sdk/issues"
+"API Spec" = "https://iana-org.github.io/rzm-api/"
+"IANA Help" = "https://www.iana.org/help/rzm-api"
+
+[project.scripts]
+rzms = "iana_rzms_sdk.cli:main"
+
+[dependency-groups]
+dev = [
+    "pre-commit>=4.0",
+    "pytest>=8.0",
+    "pytest-asyncio>=0.24",
+    "pytest-cov>=6.0",
+    "ruff>=0.11",
+    "ty>=0.0.11",
+]
+
+[build-system]
+requires = ["uv_build>=0.9.5,<0.10.0"]
+build-backend = "uv_build"
+
+[tool.ruff]
+line-length = 100
+target-version = "py311"
+src = ["src", "tests"]
+
+[tool.ruff.lint]
+select = [
+    "E",
+    "F",
+    "W",
+    "I",
+    "N",
+    "UP",
+    "B",
+    "A",
+    "C4",
+    "DTZ",
+    "T10",
+    "EM",
+    "ISC",
+    "ICN",
+    "G",
+    "INP",
+    "PIE",
+    "PT",
+    "Q",
+    "RSE",
+    "RET",
+    "SIM",
+    "ARG",
+    "PTH",
+    "ERA",
+    "PGH",
+    "PL",
+    "RUF",
+    "ANN",
+    "ASYNC",
+    "S",
+    "T20",
+]
+ignore = [
+    "ISC001",  # conflicts with the formatter
+    "ANN401",  # occasionally needed for flexible kwargs
+    "S101",    # assert is fine in tests; keep enabled elsewhere via per-file
+    "PLR0913", # API methods naturally take several parameters
+    "PLR2004", # magic values in tests/status codes are clearer as literals
+    "T201",    # print is used intentionally in the CLI for stdout JSON
+]
+
+[tool.ruff.lint.per-file-ignores]
+"tests/**" = [
+    "S101",
+    "S105",
+    "S106",
+    "ANN",
+    "PLR2004",
+    "ARG001",
+    "INP001",
+    "EM101",
+    "PLC0415",
+]
+"src/iana_rzms_sdk/cli.py" = [
+    "T201",
+    "PLR0911",
+]
+"src/iana_rzms_sdk/models.py" = [
+    "PLC0415",
+]
+
+[tool.ruff.format]
+quote-style = "double"
+indent-style = "space"
+
+[tool.pytest.ini_options]
+testpaths = ["tests"]
+pythonpath = ["."]
+addopts = "-ra --strict-markers --strict-config"
+asyncio_mode = "auto"
+asyncio_default_fixture_loop_scope = "function"
+markers = [
+    "network: hits the public OpenAPI spec over the network",
+    "live: hits the RZMS OTE API (requires RZMS_OTE_TOKEN)",
+]
+filterwarnings = [
+    "error",
+]
+
+[tool.coverage.run]
+branch = true
+source = ["iana_rzms_sdk"]
+
+[tool.coverage.report]
+show_missing = true
+skip_covered = false
+fail_under = 95
+exclude_lines = [
+    "pragma: no cover",
+    "if TYPE_CHECKING:",
+    "raise NotImplementedError",
+    "if __name__ == .__main__.:",
+]
+
+[tool.ty.environment]
+python-version = "3.11"
+
+[tool.ty.src]
+include = ["src", "tests"]
