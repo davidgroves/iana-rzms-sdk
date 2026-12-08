@@ -64,11 +64,26 @@ Models are hand-written from the OpenAPI schemas. Prefer readable names
 (`getDomain_200_response_…`). Request models forbid unknown fields; response
 models ignore unknown fields and keep unrecognized enum values as strings.
 
+## Versioning
+
+The package version is derived from git tags via `uv-dynamic-versioning`:
+
+- On tag `0.1.0` (or `v0.1.0`): version is `0.1.0`
+- On a later commit: version is `<last-tag>+<commit>` (e.g. `0.1.0+49de33d`)
+
+Check the version that would be used:
+
+```bash
+uvx uv-dynamic-versioning
+uv run rzms --version
+```
+
 ## Releases
 
-1. Bump the version: `uv version 0.1.1` (or `--bump patch`).
-2. Commit, tag `v0.1.1`, push the tag.
+1. Commit the release state on `main`.
+2. Tag the commit (`0.1.0` or `v0.1.0`) and push the tag.
 3. The `Release` workflow builds and publishes with PyPI Trusted Publishing.
+   PyPI only accepts versions from tagged commits (no `+local` suffix).
 
 Rehearse against TestPyPI with the workflow’s `workflow_dispatch` input
 `target=testpypi` after registering the trusted publisher.
