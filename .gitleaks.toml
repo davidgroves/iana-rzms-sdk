@@ -1,0 +1,11 @@
+[allowlist]
+description = "Obvious fake tokens used only in tests"
+regexes = [
+  '''rzms_testtoken1234567890''',
+  '''rzms_abcdefghij''',
+  '''rzms_zzzzzzzzzz''',
+  '''rzms_abc''',
+]
+paths = [
+  '''tests/''',
+]

@@ -2,6 +2,8 @@
 
 from __future__ import annotations
 
+import importlib.metadata
+
 from iana_rzms_sdk._client import AsyncRzmsClient, RzmsClient
 from iana_rzms_sdk.dnssec import DsRecordError, format_trust_anchor, parse_ds_record
 from iana_rzms_sdk.errors import (
@@ -43,7 +45,10 @@ from iana_rzms_sdk.models import (
     TrustAnchorUpdate,
 )
 
-__version__ = "0.1.0"
+try:
+    __version__ = importlib.metadata.version("iana-rzms-sdk")
+except importlib.metadata.PackageNotFoundError:  # pragma: no cover
+    __version__ = "0.0.0"
 
 __all__ = [
     "Address",

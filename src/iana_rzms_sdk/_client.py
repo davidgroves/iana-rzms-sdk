@@ -1,7 +1,15 @@
-"""Synchronous and asynchronous RZMS API clients."""
+"""Synchronous and asynchronous RZMS API clients.
+
+Security notes:
+- Base URLs must be HTTPS (plain HTTP only for localhost; see
+  :func:`iana_rzms_sdk._core.resolve_base_url`).
+- If you supply your own ``httpx`` client, do not disable TLS verification
+  (``verify=False``); the SDK sends a high-value bearer token on every call.
+"""
 
 from __future__ import annotations
 
+import asyncio
 from collections.abc import Callable
 from types import TracebackType
 from typing import Any, Self
@@ -11,6 +19,7 @@ import httpx
 from iana_rzms_sdk._core import (
     DEFAULT_MAX_RETRIES,
     DEFAULT_TIMEOUT,
+    MAX_RESPONSE_BYTES,
     RequestPlan,
     build_url,
     decode_json_body,
@@ -36,8 +45,13 @@ from iana_rzms_sdk._core import (
     should_retry_status,
     sleep_seconds_for_retry,
 )
-from iana_rzms_sdk._logging import logger, mask_token
-from iana_rzms_sdk.errors import ConfigurationError, TransportError, api_error_from_response
+from iana_rzms_sdk._logging import logger, mask_token, sanitize_for_log
+from iana_rzms_sdk.errors import (
+    ConfigurationError,
+    ResponseParseError,
+    TransportError,
+    api_error_from_response,
+)
 from iana_rzms_sdk.models import (
     ChangeRequest,
     ChangeRequestField,
@@ -133,20 +147,24 @@ class RzmsClient(_ClientBase):
     def get_domain(self, domain: str) -> Domain:
         data = self._request(plan_get_domain(domain))
         result = parse_model(Domain, data, context="Domain")
-        logger.info("Fetched domain %s", domain)
+        logger.info("Fetched domain %s", sanitize_for_log(domain))
         return result
 
     def update_domain(self, domain: str, update: DomainUpdate) -> list[ChangeRequest]:
         data = self._request(plan_update_domain(domain, update))
         requests = parse_domain_change_response(data)
         ticket_ids = [req.id for req in requests if req.id]
-        logger.info("Submitted domain update for %s; tickets=%s", domain, ticket_ids)
+        logger.info(
+            "Submitted domain update for %s; tickets=%s",
+            sanitize_for_log(domain),
+            [sanitize_for_log(t) for t in ticket_ids],
+        )
         return requests
 
     def preview_domain_update(self, domain: str, update: DomainUpdate) -> Domain:
         data = self._request(plan_preview_domain_update(domain, update))
         result = parse_model(Domain, data, context="Domain")
-        logger.info("Dry-run domain update for %s succeeded", domain)
+        logger.info("Dry-run domain update for %s succeeded", sanitize_for_log(domain))
         return result
 
     def list_change_requests(
@@ -162,20 +180,20 @@ class RzmsClient(_ClientBase):
     def get_change_request(self, request_id: str) -> ChangeRequest:
         data = self._request(plan_get_change_request(request_id))
         result = parse_model(ChangeRequest, data, context="ChangeRequest")
-        logger.info("Fetched change request %s", request_id)
+        logger.info("Fetched change request %s", sanitize_for_log(request_id))
         return result
 
     def approve_change_request(self, request_id: str, comment: str | None = None) -> None:
         self._request(plan_approve_change_request(request_id, comment))
-        logger.info("Approved change request %s", request_id)
+        logger.info("Approved change request %s", sanitize_for_log(request_id))
 
     def reject_change_request(self, request_id: str, comment: str | None = None) -> None:
         self._request(plan_reject_change_request(request_id, comment))
-        logger.info("Rejected change request %s", request_id)
+        logger.info("Rejected change request %s", sanitize_for_log(request_id))
 
     def withdraw_change_request(self, request_id: str, comment: str | None = None) -> None:
         self._request(plan_withdraw_change_request(request_id, comment))
-        logger.info("Withdrew change request %s", request_id)
+        logger.info("Withdrew change request %s", sanitize_for_log(request_id))
 
     def _request(self, plan: RequestPlan) -> Any:
         url = build_url(self._base_url, plan.path)
@@ -202,6 +220,12 @@ class RzmsClient(_ClientBase):
                 msg = f"Transport error calling {plan.method} {url}: {exc}"
                 raise TransportError(msg, cause=exc) from exc
 
+            if len(response.content) > MAX_RESPONSE_BYTES:
+                msg = (
+                    f"Response from {plan.method} {url} exceeds "
+                    f"{MAX_RESPONSE_BYTES} bytes; refusing to parse"
+                )
+                raise ResponseParseError(msg)
             body = decode_json_body(response.text)
             response_headers = {k.lower(): v for k, v in response.headers.items()}
             log_response(url, response.status_code, response_headers, body)
@@ -265,20 +289,24 @@ class AsyncRzmsClient(_ClientBase):
     async def get_domain(self, domain: str) -> Domain:
         data = await self._request(plan_get_domain(domain))
         result = parse_model(Domain, data, context="Domain")
-        logger.info("Fetched domain %s", domain)
+        logger.info("Fetched domain %s", sanitize_for_log(domain))
         return result
 
     async def update_domain(self, domain: str, update: DomainUpdate) -> list[ChangeRequest]:
         data = await self._request(plan_update_domain(domain, update))
         requests = parse_domain_change_response(data)
         ticket_ids = [req.id for req in requests if req.id]
-        logger.info("Submitted domain update for %s; tickets=%s", domain, ticket_ids)
+        logger.info(
+            "Submitted domain update for %s; tickets=%s",
+            sanitize_for_log(domain),
+            [sanitize_for_log(t) for t in ticket_ids],
+        )
         return requests
 
     async def preview_domain_update(self, domain: str, update: DomainUpdate) -> Domain:
         data = await self._request(plan_preview_domain_update(domain, update))
         result = parse_model(Domain, data, context="Domain")
-        logger.info("Dry-run domain update for %s succeeded", domain)
+        logger.info("Dry-run domain update for %s succeeded", sanitize_for_log(domain))
         return result
 
     async def list_change_requests(
@@ -294,20 +322,26 @@ class AsyncRzmsClient(_ClientBase):
     async def get_change_request(self, request_id: str) -> ChangeRequest:
         data = await self._request(plan_get_change_request(request_id))
         result = parse_model(ChangeRequest, data, context="ChangeRequest")
-        logger.info("Fetched change request %s", request_id)
+        logger.info("Fetched change request %s", sanitize_for_log(request_id))
         return result
 
     async def approve_change_request(self, request_id: str, comment: str | None = None) -> None:
         await self._request(plan_approve_change_request(request_id, comment))
-        logger.info("Approved change request %s", request_id)
+        logger.info("Approved change request %s", sanitize_for_log(request_id))
 
     async def reject_change_request(self, request_id: str, comment: str | None = None) -> None:
         await self._request(plan_reject_change_request(request_id, comment))
-        logger.info("Rejected change request %s", request_id)
+        logger.info("Rejected change request %s", sanitize_for_log(request_id))
 
     async def withdraw_change_request(self, request_id: str, comment: str | None = None) -> None:
         await self._request(plan_withdraw_change_request(request_id, comment))
-        logger.info("Withdrew change request %s", request_id)
+        logger.info("Withdrew change request %s", sanitize_for_log(request_id))
+
+    async def _async_sleep(self, delay: float) -> None:
+        if self._sleeper is default_sleeper:
+            await asyncio.sleep(delay)
+        else:
+            self._sleeper(delay)
 
     async def _request(self, plan: RequestPlan) -> Any:
         url = build_url(self._base_url, plan.path)
@@ -347,9 +381,15 @@ class AsyncRzmsClient(_ClientBase):
                     self._max_retries,
                     delay,
                 )
-                self._sleeper(delay)
+                await self._async_sleep(delay)
                 continue
 
+            if len(response.content) > MAX_RESPONSE_BYTES:
+                msg = (
+                    f"Response from {plan.method} {url} exceeds "
+                    f"{MAX_RESPONSE_BYTES} bytes; refusing to parse"
+                )
+                raise ResponseParseError(msg)
             body = decode_json_body(response.text)
             response_headers = {k.lower(): v for k, v in response.headers.items()}
             log_response(url, response.status_code, response_headers, body)
@@ -373,7 +413,7 @@ class AsyncRzmsClient(_ClientBase):
                     self._max_retries,
                     delay,
                 )
-                self._sleeper(delay)
+                await self._async_sleep(delay)
                 continue
 
             raise_for_api_error(response.status_code, body, response_headers)

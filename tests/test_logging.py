@@ -2,7 +2,10 @@ from iana_rzms_sdk._logging import mask_headers, mask_text, mask_token, redact_f
 
 
 def test_mask_token_rzms_prefix() -> None:
-    assert mask_token("rzms_abcdefghij") == "rzms_abc****hij"
+    masked = mask_token("rzms_abcdefghij")
+    assert masked == "***"
+    assert "abc" not in masked
+    assert "hij" not in masked
 
 
 def test_mask_token_short() -> None:
@@ -14,7 +17,8 @@ def test_mask_text_bearer_and_token() -> None:
     masked = mask_text(text)
     assert "rzms_abcdefghij" not in masked
     assert "Bearer" in masked
-    assert "****" in masked
+    assert "***" in masked
+    assert "abcdefghij" not in masked
 
 
 def test_mask_headers() -> None:
@@ -32,3 +36,11 @@ def test_redact_for_log_nested() -> None:
     }
     redacted = redact_for_log(payload)
     assert "rzms_abcdefghij" not in str(redacted)
+
+
+def test_mask_text_jwt_and_cookie() -> None:
+    jwt = "eyJhbGciOiJIUzI1NiJ9.payload.signature"
+    assert jwt not in mask_text(f"token is {jwt}")
+    redacted = redact_for_log({"set-cookie": "session=SECRET; HttpOnly", "x": "a\nb"})
+    assert "SECRET" not in str(redacted)
+    assert redacted["x"] == "a\\nb"

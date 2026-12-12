@@ -164,6 +164,7 @@ def test_cli_requests_flow(
                 "RAA1234567",
                 "--comment",
                 "ok",
+                "--submit",
             ]
         )
         == 0
@@ -237,6 +238,7 @@ def test_cli_requests_reject_and_withdraw(
                 "RAA1234567",
                 "--comment",
                 "no",
+                "--submit",
             ]
         )
         == 0
@@ -251,6 +253,7 @@ def test_cli_requests_reject_and_withdraw(
                 "requests",
                 "withdraw",
                 "RAA1234567",
+                "--submit",
             ]
         )
         == 0
@@ -332,3 +335,14 @@ def test_cli_invalid_update_schema(tmp_path: Path) -> None:
 
 def test_cli_help_exits_zero() -> None:
     assert cli.main(["--help"]) == 0
+
+
+def test_cli_mutation_requires_submit(mock_http: dict[str, Any]) -> None:
+    def handler(request: httpx.Request) -> httpx.Response:
+        raise AssertionError("must not be called without --submit")
+
+    mock_http["handler"] = handler
+    code = cli.main(
+        ["--token", TEST_TOKEN, "--environment", "ote", "requests", "approve", "RAA1234567"]
+    )
+    assert code == cli.EXIT_USAGE

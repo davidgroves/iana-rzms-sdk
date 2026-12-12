@@ -27,7 +27,7 @@ from tests.helpers import make_response
 
 def test_mask_token_variants() -> None:
     assert mask_token("") == "***"
-    assert "****" in mask_token("longtokenvalue")
+    assert mask_token("longtokenvalue") == "***"
     assert mask_headers(None) == {}
 
 
@@ -143,3 +143,18 @@ def test_client_invalid_environment() -> None:
 
     with pytest.raises(ConfigurationError):
         RzmsClient(token="rzms_abc", environment="not-valid")
+
+
+def test_retry_after_capped() -> None:
+    from iana_rzms_sdk._core import MAX_RETRY_DELAY, sleep_seconds_for_retry
+
+    assert sleep_seconds_for_retry(1, retry_after=999999.0) == MAX_RETRY_DELAY
+
+
+def test_http_base_url_rejected_except_localhost() -> None:
+    from iana_rzms_sdk._core import resolve_base_url
+
+    with pytest.raises(ValueError, match="https"):
+        resolve_base_url("http://evil.example/v1")
+    assert resolve_base_url("http://localhost:8000/v1") == "http://localhost:8000/v1"
+    assert resolve_base_url("http://127.0.0.1:8000/v1") == "http://127.0.0.1:8000/v1"
