@@ -24,7 +24,9 @@ PyPI `Typing :: Typed` classifier). Development and packaging use Python 3.15;
 CI still tests 3.11 through 3.15.
 
 Source: [github.com/davidgroves/iana-rzms-sdk](https://github.com/davidgroves/iana-rzms-sdk).
-Releases are published to PyPI from GitHub Actions via Trusted Publishing.
+Releases are published to PyPI from GitHub Actions via Trusted Publishing, and
+a pipeline CLI image is published to
+[GHCR](https://github.com/davidgroves/iana-rzms-sdk/pkgs/container/iana-rzms-sdk).
 
 ## Credentials
 
@@ -129,6 +131,41 @@ export RZMS_LOG_LEVEL=debug
 ```
 
 Custom base URLs (`--base-url` / `environment="https://…"`) must use HTTPS; plain HTTP is accepted only for localhost test doubles. If you supply your own `httpx` client, do not disable TLS verification.
+
+## Container (GHCR)
+
+Version tags publish `ghcr.io/davidgroves/iana-rzms-sdk` (multi-arch
+`linux/amd64` and `linux/arm64`). The image entrypoint is `rzms`; mount a
+workspace at `/work` when you need `--file` inputs.
+
+```bash
+docker pull ghcr.io/davidgroves/iana-rzms-sdk:0.1.1
+
+docker run --rm \
+  -e RZMS_TOKEN \
+  -e RZMS_ENVIRONMENT=ote \
+  -v "$PWD:/work" -w /work \
+  ghcr.io/davidgroves/iana-rzms-sdk:0.1.1 \
+  domains list
+```
+
+GitHub Actions example:
+
+```yaml
+- name: List domains (OTE)
+  env:
+    RZMS_TOKEN: ${{ secrets.RZMS_TOKEN }}
+    RZMS_ENVIRONMENT: ote
+  run: >
+    docker run --rm
+    -e RZMS_TOKEN
+    -e RZMS_ENVIRONMENT
+    -v "$PWD:/work" -w /work
+    ghcr.io/davidgroves/iana-rzms-sdk:0.1.1
+    domains list
+```
+
+Mutating commands still require `--submit` (same as the installed CLI).
 
 ## Errors
 
