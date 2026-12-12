@@ -7,6 +7,7 @@ license-files = ["LICENSE"]
 authors = [
     { name = "David Groves", email = "git@fibrecat.org" },
 ]
+# Minimum runtime Python. Development and packaging use 3.15 (.python-version).
 requires-python = ">=3.11"
 dynamic = ["version"]
 dependencies = [

@@ -19,7 +19,12 @@ pip install iana-rzms-sdk
 uv add iana-rzms-sdk
 ```
 
-Requires Python 3.11+.
+**Minimum runtime Python: 3.11.** The package is typed (`py.typed` and the
+PyPI `Typing :: Typed` classifier). Development and packaging use Python 3.15;
+CI still tests 3.11 through 3.15.
+
+Source: [github.com/davidgroves/iana-rzms-sdk](https://github.com/davidgroves/iana-rzms-sdk).
+Releases are published to PyPI from GitHub Actions via Trusted Publishing.
 
 ## Credentials
 

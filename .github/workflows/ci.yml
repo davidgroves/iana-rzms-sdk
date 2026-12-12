@@ -17,6 +17,7 @@ jobs:
       - uses: astral-sh/setup-uv@v5
         with:
           enable-cache: true
+          python-version: "3.15"
       - name: Sync
         run: uv sync --group dev
       - name: Ruff format
@@ -31,6 +32,7 @@ jobs:
     strategy:
       fail-fast: false
       matrix:
+        # Runtime support floor is 3.11; packaging/dev uses 3.15.
         python-version: ["3.11", "3.12", "3.13", "3.14", "3.15"]
     steps:
       - uses: actions/checkout@v4
@@ -60,18 +62,24 @@ jobs:
       - uses: astral-sh/setup-uv@v5
         with:
           enable-cache: true
+          python-version: "3.15"
       - name: Build
         run: uv build
+      - name: Assert typed release metadata
+        run: |
+          unzip -p dist/*.whl '*/METADATA' | grep -F 'Requires-Python: >=3.11'
+          unzip -p dist/*.whl '*/METADATA' | grep -F 'Classifier: Typing :: Typed'
+          unzip -l dist/*.whl | grep -F 'iana_rzms_sdk/py.typed'
       - name: Install wheel and exercise entry points
         run: |
-          python -m venv /tmp/wheel-env
-          /tmp/wheel-env/bin/pip install dist/*.whl
-          /tmp/wheel-env/bin/python -c "import iana_rzms_sdk; print(iana_rzms_sdk.__version__)"
+          uv venv /tmp/wheel-env --python 3.11
+          /tmp/wheel-env/bin/python -m pip install dist/*.whl
+          /tmp/wheel-env/bin/python -c "import iana_rzms_sdk; from importlib.resources import files; assert (files('iana_rzms_sdk') / 'py.typed').is_file(); print(iana_rzms_sdk.__version__)"
           /tmp/wheel-env/bin/rzms --help
       - name: Install sdist and exercise entry points
         run: |
-          python -m venv /tmp/sdist-env
-          /tmp/sdist-env/bin/pip install dist/*.tar.gz
+          uv venv /tmp/sdist-env --python 3.11
+          /tmp/sdist-env/bin/python -m pip install dist/*.tar.gz
           /tmp/sdist-env/bin/python -c "import iana_rzms_sdk; print(iana_rzms_sdk.__version__)"
           /tmp/sdist-env/bin/rzms --help
 
@@ -85,5 +93,6 @@ jobs:
       - uses: astral-sh/setup-uv@v5
         with:
           enable-cache: true
+          python-version: "3.15"
       - run: uv sync --group dev
       - run: uv run pytest -m network tests/test_spec_drift.py
