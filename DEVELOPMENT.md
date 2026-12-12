@@ -131,6 +131,8 @@ Publishing uses [PyPI Trusted Publishing](https://docs.pypi.org/trusted-publishe
 
 Rehearse first with **Actions → Release → Run workflow → testpypi**.
 
+See [SECURITY.md](SECURITY.md) for vulnerability reporting and credential-handling guidance.
+
 ## Notes
 
 - Runtime minimum remains Python 3.11; packaging uses 3.15.

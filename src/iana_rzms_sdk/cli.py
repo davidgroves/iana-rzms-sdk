@@ -15,7 +15,7 @@ from pydantic import ValidationError as PydanticValidationError
 
 from iana_rzms_sdk import __version__
 from iana_rzms_sdk._client import RzmsClient
-from iana_rzms_sdk._logging import LOGGER_NAME, logger
+from iana_rzms_sdk._logging import LOGGER_NAME, SanitizeLogFilter, logger
 from iana_rzms_sdk.errors import (
     ApiError,
     AuthenticationError,
@@ -36,6 +36,8 @@ from iana_rzms_sdk.models import (
     DomainUpdate,
     Environment,
 )
+
+MAX_UPDATE_FILE_BYTES = 1_000_000
 
 EXIT_OK = 0
 EXIT_USAGE = 1
@@ -62,8 +64,15 @@ def _configure_logging(level_name: str, stream: TextIO = sys.stderr) -> None:
     root.setLevel(level)
     root.propagate = False
     handler = logging.StreamHandler(stream)
+    handler.addFilter(SanitizeLogFilter())
     handler.setFormatter(logging.Formatter("%(levelname)s %(message)s"))
     root.addHandler(handler)
+    if level == logging.DEBUG:
+        root.warning(
+            "DEBUG logging enabled: full request/response bodies are logged, "
+            "which may include contact names, emails and addresses. "
+            "Tokens are redacted. Do not share DEBUG logs unredacted."
+        )
 
 
 def _emit_json(payload: Any) -> None:
@@ -122,7 +131,9 @@ def _build_parser() -> argparse.ArgumentParser:
     )
     parser.add_argument(
         "--token",
-        help="API bearer token (or set RZMS_TOKEN).",
+        help=(
+            "API bearer token (discouraged: visible in process lists/history; prefer RZMS_TOKEN)."
+        ),
     )
     parser.add_argument(
         "--log-level",
@@ -186,13 +197,23 @@ def _build_parser() -> argparse.ArgumentParser:
         )
         action_parser.add_argument("id", help="Change request id")
         action_parser.add_argument("--comment", default=None, help="Optional comment")
+        action_parser.add_argument(
+            "--submit",
+            action="store_true",
+            help=f"Actually {action} the request. Without this flag the command refuses to mutate.",
+        )
 
     return parser
 
 
 def _load_domain_update(path: Path) -> DomainUpdate:
     try:
+        if path.stat().st_size > MAX_UPDATE_FILE_BYTES:
+            msg = f"Update file {path} exceeds {MAX_UPDATE_FILE_BYTES} bytes; refusing to read"
+            raise ConfigurationError(msg)
         raw = path.read_text(encoding="utf-8")
+    except ConfigurationError:
+        raise
     except OSError as exc:
         msg = f"Failed to read update file {path}: {exc}"
         raise ConfigurationError(msg) from exc
@@ -209,6 +230,11 @@ def _load_domain_update(path: Path) -> DomainUpdate:
 
 
 def _run_command(args: argparse.Namespace) -> int:
+    if args.token:
+        logger.warning(
+            "Using --token: the credential may be visible in process lists "
+            "and shell history. Prefer RZMS_TOKEN."
+        )
     token = _resolve_token(args)
     environment = _resolve_environment(args)
 
@@ -254,6 +280,9 @@ def _run_requests(client: RzmsClient, args: argparse.Namespace) -> int:
         _emit_json(_model_json(request))
         return EXIT_OK
     if args.requests_command in {"approve", "reject", "withdraw"}:
+        if not args.submit:
+            msg = f"requests {args.requests_command} mutates state; re-run with --submit to confirm"
+            raise ConfigurationError(msg)
         comment = args.comment
         if args.requests_command == "approve":
             client.approve_change_request(args.id, comment=comment)

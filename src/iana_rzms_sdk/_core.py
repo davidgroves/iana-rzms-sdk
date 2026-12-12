@@ -6,12 +6,12 @@ import json
 import time
 from collections.abc import Callable, Mapping
 from typing import Any, TypeVar
-from urllib.parse import quote
+from urllib.parse import quote, urlsplit
 
 from pydantic import BaseModel
 from pydantic import ValidationError as PydanticValidationError
 
-from iana_rzms_sdk._logging import logger, mask_headers, redact_for_log
+from iana_rzms_sdk._logging import logger, mask_headers, redact_for_log, sanitize_for_log
 from iana_rzms_sdk.errors import (
     ApiError,
     ResponseParseError,
@@ -34,23 +34,34 @@ T = TypeVar("T", bound=BaseModel)
 
 DEFAULT_TIMEOUT = 60.0
 DEFAULT_MAX_RETRIES = 3
+MAX_RETRY_DELAY = 60.0
+MAX_RESPONSE_BYTES = 10_000_000
 RETRYABLE_STATUS_CODES = frozenset({429, 502, 503, 504})
+_LOCAL_HTTP_HOSTS = frozenset({"localhost", "127.0.0.1", "::1"})
 
 
 def resolve_base_url(environment: Environment | str) -> str:
-    """Resolve an environment enum or custom base URL string."""
+    """Resolve an environment enum or custom base URL string.
+
+    HTTPS is required. Plain HTTP is accepted only for localhost test
+    doubles, so bearer tokens are never sent in cleartext to a remote host.
+    """
     if isinstance(environment, Environment):
         return environment.base_url.rstrip("/")
     value = environment.strip().rstrip("/")
     if value.lower() in {"ote", "production"}:
         return Environment(value.lower()).base_url.rstrip("/")
-    if not value.startswith(("http://", "https://")):
-        msg = (
-            "environment must be Environment.OTE, Environment.PRODUCTION, "
-            "'ote', 'production', or an absolute http(s) base URL ending in /v1"
-        )
-        raise ValueError(msg)
-    return value
+    parts = urlsplit(value)
+    if parts.scheme == "https" and parts.netloc:
+        return value
+    if parts.scheme == "http" and (parts.hostname or "") in _LOCAL_HTTP_HOSTS:
+        return value
+    msg = (
+        "environment must be Environment.OTE, Environment.PRODUCTION, "
+        "'ote', 'production', or an absolute https:// base URL ending in /v1 "
+        "(http:// is allowed only for localhost)"
+    )
+    raise ValueError(msg)
 
 
 def build_url(base_url: str, path: str) -> str:
@@ -128,8 +139,8 @@ def sleep_seconds_for_retry(
     base_delay: float = 1.0,
 ) -> float:
     if retry_after is not None and retry_after >= 0:
-        return retry_after
-    return base_delay * (2 ** (attempt - 1))
+        return min(retry_after, MAX_RETRY_DELAY)
+    return min(base_delay * (2 ** (attempt - 1)), MAX_RETRY_DELAY)
 
 
 def should_retry_status(method: str, status_code: int) -> bool:
@@ -257,7 +268,7 @@ def log_response(url: str, status_code: int, headers: Mapping[str, Any], body: A
         "RESPONSE %s status=%s headers=%s body=%s",
         url,
         status_code,
-        redact_for_log(dict(headers)),
+        redact_for_log(mask_headers(dict(headers))),
         redact_for_log(body),
     )
 
@@ -283,25 +294,17 @@ def raise_for_api_error(status_code: int, body: Any, headers: Mapping[str, str])
         logger.critical(
             "Authentication/authorization failure status=%s title=%s detail=%s trace_id=%s",
             error.status_code,
-            error.title,
-            error.detail,
-            error.trace_id,
-        )
-    elif error.status_code >= 500 or error.status_code == 429:
-        logger.warning(
-            "API error status=%s title=%s detail=%s trace_id=%s",
-            error.status_code,
-            error.title,
-            error.detail,
-            error.trace_id,
+            sanitize_for_log(error.title or ""),
+            sanitize_for_log(error.detail or ""),
+            sanitize_for_log(error.trace_id or ""),
         )
     else:
         logger.warning(
             "API error status=%s title=%s detail=%s trace_id=%s",
             error.status_code,
-            error.title,
-            error.detail,
-            error.trace_id,
+            sanitize_for_log(error.title or ""),
+            sanitize_for_log(error.detail or ""),
+            sanitize_for_log(error.trace_id or ""),
         )
     raise error
 

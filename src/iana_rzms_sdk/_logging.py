@@ -11,55 +11,71 @@ logger = logging.getLogger(LOGGER_NAME)
 
 _BEARER_RE = re.compile(r"(?i)(Bearer\s+)(\S+)")
 _TOKEN_VALUE_RE = re.compile(r"(rzms_[A-Za-z0-9_-]+)")
+_JWT_RE = re.compile(r"\beyJ[A-Za-z0-9_-]+\.[A-Za-z0-9_-]+\.[A-Za-z0-9_-]+\b")
+
+_SENSITIVE_KEYS = frozenset(
+    {
+        "authorization",
+        "cookie",
+        "set-cookie",
+        "token",
+        "api_token",
+        "apitoken",
+        "api-key",
+        "api_key",
+        "password",
+        "secret",
+        "client_secret",
+    }
+)
+
+
+def sanitize_for_log(value: Any) -> str:
+    """Return a single-line string safe for log records (no CRLF forging)."""
+    text = str(value)
+    return text.replace("\r", "\\r").replace("\n", "\\n")
 
 
 def mask_token(token: str) -> str:
-    """Return a redacted form of an API token for safe display."""
-    if not token:
-        return "***"
-    if token.startswith("rzms_") and len(token) > 10:
-        return f"rzms_{token[5:8]}****{token[-3:]}"
-    if len(token) > 8:
-        return f"{token[:3]}****{token[-3:]}"
+    """Return a fully redacted placeholder; never reveal token fragments."""
+    _ = token
     return "***"
 
 
 def mask_text(text: str) -> str:
-    """Redact bearer credentials and rzms_ tokens in free-form text."""
+    """Redact bearer credentials, rzms_ tokens and JWTs in free-form text."""
 
     def _mask_bearer(match: re.Match[str]) -> str:
-        return f"{match.group(1)}{mask_token(match.group(2))}"
-
-    def _mask_token(match: re.Match[str]) -> str:
-        return mask_token(match.group(1))
+        return f"{match.group(1)}***"
 
     masked = _BEARER_RE.sub(_mask_bearer, text)
-    return _TOKEN_VALUE_RE.sub(_mask_token, masked)
+    masked = _TOKEN_VALUE_RE.sub("***", masked)
+    return _JWT_RE.sub("***", masked)
 
 
 def mask_headers(headers: dict[str, Any] | None) -> dict[str, Any]:
-    """Return a copy of headers with Authorization values redacted."""
+    """Return a copy of headers with sensitive values fully redacted."""
     if not headers:
         return {}
     masked: dict[str, Any] = {}
     for key, value in headers.items():
-        if str(key).lower() == "authorization":
-            masked[key] = mask_text(str(value))
+        if str(key).lower() in _SENSITIVE_KEYS:
+            masked[key] = "***"
         else:
-            masked[key] = value
+            masked[key] = sanitize_for_log(value)
     return masked
 
 
 def redact_for_log(obj: Any) -> Any:
-    """Recursively redact token-like values for DEBUG logging."""
+    """Recursively redact secrets and sanitise strings for DEBUG logging."""
     if isinstance(obj, str):
-        return mask_text(obj)
+        return sanitize_for_log(mask_text(obj))
     if isinstance(obj, dict):
         result: dict[Any, Any] = {}
         for key, value in obj.items():
             key_lower = str(key).lower()
-            if key_lower in {"authorization", "token", "api_token", "apitoken"}:
-                result[key] = mask_token(str(value)) if value is not None else value
+            if key_lower in _SENSITIVE_KEYS:
+                result[key] = "***" if value is not None else value
             else:
                 result[key] = redact_for_log(value)
         return result
@@ -68,3 +84,18 @@ def redact_for_log(obj: Any) -> Any:
     if isinstance(obj, tuple):
         return tuple(redact_for_log(item) for item in obj)
     return obj
+
+
+class SanitizeLogFilter(logging.Filter):
+    """Logging filter that strips CRLF from rendered records (anti log-forging)."""
+
+    def filter(self, record: logging.LogRecord) -> bool:
+        try:
+            message = record.getMessage()
+        except Exception:
+            return True
+        sanitized = sanitize_for_log(message)
+        if sanitized != message:
+            record.msg = sanitized
+            record.args = ()
+        return True

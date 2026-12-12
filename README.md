@@ -97,9 +97,9 @@ rzms domains update example --file update.json --submit # real submit
 
 rzms requests list --status OPEN
 rzms requests get RAA1234567
-rzms requests approve RAA1234567 --comment "ok"
-rzms requests reject RAA1234567 --comment "no"
-rzms requests withdraw RAA1234567
+rzms requests approve RAA1234567 --comment "ok" --submit
+rzms requests reject RAA1234567 --comment "no" --submit
+rzms requests withdraw RAA1234567 --submit
 ```
 
 ### Exit codes
@@ -120,13 +120,15 @@ rzms requests withdraw RAA1234567
 | CRITICAL (`crit`) | Process cannot continue (auth failures, missing config) |
 | WARNING (`warn`) | Continuing, but something likely failed (retries, degraded parses) |
 | INFO | Successes and normal progress |
-| DEBUG | Full per-request log (tokens always redacted) |
+| DEBUG | Full per-request log (tokens always redacted; may contain contact PII — do not share unredacted) |
 
 ```bash
 rzms --log-level debug domains list
 # or
 export RZMS_LOG_LEVEL=debug
 ```
+
+Custom base URLs (`--base-url` / `environment="https://…"`) must use HTTPS; plain HTTP is accepted only for localhost test doubles. If you supply your own `httpx` client, do not disable TLS verification.
 
 ## Errors
 
