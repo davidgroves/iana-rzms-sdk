@@ -90,10 +90,12 @@ uvx uv-dynamic-versioning
 uv run rzms --version
 ```
 
-## Releases (GitHub Actions → PyPI)
+## Releases (GitHub Actions → PyPI + GHCR)
 
 Publishing uses [PyPI Trusted Publishing](https://docs.pypi.org/trusted-publishers/)
-(OIDC). No long-lived PyPI API token is stored in GitHub.
+(OIDC). No long-lived PyPI API token is stored in GitHub. The same tag also
+publishes a pipeline CLI image to GHCR via `GITHUB_TOKEN`
+(`ghcr.io/davidgroves/iana-rzms-sdk`).
 
 ### One-time PyPI setup
 
@@ -114,6 +116,15 @@ Publishing uses [PyPI Trusted Publishing](https://docs.pypi.org/trusted-publishe
 4. The GitHub Environment `pypi` already exists on the repo and is
    referenced by [`.github/workflows/release.yml`](.github/workflows/release.yml).
 
+### One-time GHCR setup
+
+After the first successful `publish-ghcr` job:
+
+1. Open
+   [ghcr.io/davidgroves/iana-rzms-sdk](https://github.com/davidgroves/iana-rzms-sdk/pkgs/container/iana-rzms-sdk).
+2. Set package visibility to **Public** (Packages → package settings).
+3. Confirm the package is linked to this repository if GitHub did not auto-link it.
+
 ### Cut a release
 
 1. Ensure `main` has the commit you want to ship.
@@ -126,9 +137,23 @@ Publishing uses [PyPI Trusted Publishing](https://docs.pypi.org/trusted-publishe
 
 3. The `Release` workflow builds on Python 3.15, checks that the tag matches the
    computed version (and is not a `+local` build), asserts `Typing :: Typed` /
-   `py.typed`, then publishes to PyPI via OIDC.
+   `py.typed`, publishes to PyPI via OIDC, and pushes a multi-arch
+   (`linux/amd64`, `linux/arm64`) image to GHCR tagged as the full version,
+   `major.minor`, and `latest` (with SBOM + provenance attestations).
 
-There is no TestPyPI stage; releases go straight to PyPI on tags.
+There is no TestPyPI stage; releases go straight to PyPI and GHCR on tags.
+`:latest` is only pushed on version tag refs (not from a non-tag
+`workflow_dispatch`).
+
+### Local container smoke
+
+The GHCR image is **AlmaLinux 10 Micro** with uv-managed **Python 3.15.3**
+(EL10 packages only ship 3.12).
+
+```bash
+docker build --build-arg VERSION=0.0.0+local -t iana-rzms-sdk:local .
+docker run --rm iana-rzms-sdk:local --help
+```
 
 See [SECURITY.md](SECURITY.md) for vulnerability reporting and credential-handling guidance.
 

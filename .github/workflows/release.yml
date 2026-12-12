@@ -65,3 +65,78 @@ jobs:
       - uses: astral-sh/setup-uv@36300bab3f61b84e19f32b6bd26b7897f3c7e951 # v10.4.2
       - name: Publish to PyPI
         run: uv publish --trusted-publishing always
+
+  publish-ghcr:
+    needs: build
+    if: >
+      startsWith(github.ref, 'refs/tags/') ||
+      github.event_name == 'workflow_dispatch'
+    runs-on: ubuntu-latest
+    permissions:
+      contents: read
+      packages: write
+      id-token: write
+      attestations: write
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          fetch-depth: 0
+      - uses: astral-sh/setup-uv@36300bab3f61b84e19f32b6bd26b7897f3c7e951 # v10.4.2
+        with:
+          enable-cache: true
+          python-version: "3.15"
+      - name: Resolve image version
+        id: meta
+        run: |
+          set -euo pipefail
+          if [[ "${GITHUB_REF}" == refs/tags/* ]]; then
+            VERSION="${GITHUB_REF_NAME#v}"
+            IS_TAG=true
+            case "${VERSION}" in
+              *+*)
+                echo "Refusing to publish a local/dev version to GHCR: ${VERSION}"
+                exit 1
+                ;;
+            esac
+          else
+            VERSION="$(uvx --from 'uv-dynamic-versioning==0.14.1' uv-dynamic-versioning)"
+            IS_TAG=false
+          fi
+          # Docker tags cannot contain '+'; keep OCI label version exact.
+          DOCKER_VERSION="${VERSION//+/-}"
+          MINOR="$(echo "${VERSION}" | cut -d. -f1-2)"
+          {
+            echo "version=${VERSION}"
+            echo "docker_version=${DOCKER_VERSION}"
+            echo "minor=${MINOR}"
+            echo "is_tag=${IS_TAG}"
+          } >> "${GITHUB_OUTPUT}"
+          echo "version=${VERSION} docker_version=${DOCKER_VERSION} minor=${MINOR} is_tag=${IS_TAG}"
+      - uses: docker/setup-qemu-action@99012661954931238ded8c8b007157a8430204e1 # v4.4.0
+      - uses: docker/setup-buildx-action@f87e5991a6d7451dcb8d9637bfbc97413f497069 # v4.4.1
+      - uses: docker/login-action@8aa5831fb8d48d8f76594c7ddde61ae58019f550 # v4.8.0
+        with:
+          registry: ghcr.io
+          username: ${{ github.actor }}
+          password: ${{ secrets.GITHUB_TOKEN }}
+      - name: Docker metadata
+        id: docker_meta
+        uses: docker/metadata-action@dc802804100637a589fabce1cb79ff13a1411302 # v6.2.0
+        with:
+          images: ghcr.io/${{ github.repository }}
+          tags: |
+            type=raw,value=${{ steps.meta.outputs.docker_version }}
+            type=raw,value=${{ steps.meta.outputs.minor }},enable=${{ steps.meta.outputs.is_tag == 'true' }}
+            type=raw,value=latest,enable=${{ steps.meta.outputs.is_tag == 'true' }}
+      - uses: docker/build-push-action@c3c9e263c25d99ce0380d002d59b67737d91b0dc # v7.4.0
+        with:
+          context: .
+          push: true
+          platforms: linux/amd64,linux/arm64
+          tags: ${{ steps.docker_meta.outputs.tags }}
+          labels: ${{ steps.docker_meta.outputs.labels }}
+          build-args: |
+            VERSION=${{ steps.meta.outputs.version }}
+            REVISION=${{ github.sha }}
+          provenance: mode=max
+          sbom: true

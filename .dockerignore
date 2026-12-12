@@ -1,0 +1,38 @@
+# VCS / CI (version is passed via UV_DYNAMIC_VERSIONING_BYPASS build-arg)
+.git
+.github
+
+# Local envs and caches
+.venv
+venv
+**/__pycache__
+*.py[oc]
+.pytest_cache
+.ruff_cache
+.mypy_cache
+.ty_cache
+.coverage
+.coverage.*
+htmlcov
+dist
+build
+wheels
+*.egg-info
+
+# Tests and local tooling (not needed in the image)
+tests
+.pre-commit-config.yaml
+.python-version
+.editorconfig
+
+# Secrets / local config
+.env
+.env.*
+*.token
+config.json
+*.log
+.DS_Store
+
+# Docs not required for the wheel build metadata beyond README.md / LICENSE
+DEVELOPMENT.md
+SECURITY.md
