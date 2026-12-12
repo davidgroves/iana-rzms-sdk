@@ -97,11 +97,10 @@ Publishing uses [PyPI Trusted Publishing](https://docs.pypi.org/trusted-publishe
 
 ### One-time PyPI setup
 
-1. Log in to [https://pypi.org](https://pypi.org) (and optionally
-   [https://test.pypi.org](https://test.pypi.org)).
-2. Because the project is not on PyPI yet, add a **pending publisher**:
-   - PyPI: [Publishing → Pending publisher](https://pypi.org/manage/account/publishing/)
-   - TestPyPI: [https://test.pypi.org/manage/account/publishing/](https://test.pypi.org/manage/account/publishing/)
+1. Log in to [https://pypi.org](https://pypi.org).
+2. Add a trusted publisher under
+   [Publishing](https://pypi.org/manage/account/publishing/) (a *pending
+   publisher* before the first release).
 3. Fill in:
 
    | Field | Value |
@@ -110,9 +109,9 @@ Publishing uses [PyPI Trusted Publishing](https://docs.pypi.org/trusted-publishe
    | Owner | `davidgroves` |
    | Repository | `iana-rzms-sdk` |
    | Workflow name | `release.yml` |
-   | Environment name | `pypi` (or `testpypi` on TestPyPI) |
+   | Environment name | `pypi` |
 
-4. GitHub Environments `pypi` and `testpypi` already exist on the repo and are
+4. The GitHub Environment `pypi` already exists on the repo and is
    referenced by [`.github/workflows/release.yml`](.github/workflows/release.yml).
 
 ### Cut a release
@@ -129,7 +128,7 @@ Publishing uses [PyPI Trusted Publishing](https://docs.pypi.org/trusted-publishe
    computed version (and is not a `+local` build), asserts `Typing :: Typed` /
    `py.typed`, then publishes to PyPI via OIDC.
 
-Rehearse first with **Actions → Release → Run workflow → testpypi**.
+There is no TestPyPI stage; releases go straight to PyPI on tags.
 
 See [SECURITY.md](SECURITY.md) for vulnerability reporting and credential-handling guidance.
 
